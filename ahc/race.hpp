@@ -25,7 +25,7 @@
 //     for(int r = 1; r < n; r++) g.add((a[0].score - a[r].score) / scale, stats.variance(番号(a[0]), 番号(a[r]), t), t, v0, tune);
 //     if(g.more(tune, v0) == 0) break;
 //     次の段の予算に g.more(tune, v0) を掛ける;
-//     n = g.survive(n, tune);  // 残すのは a[0, n)。Astra は、2 位以下を -gap + c * sqrt(t * var) の大きい順に並べ替えてから残した
+//     n = g.survive(n, tune);  // 残すのは a[0, n)。Astra は、2 位以下を -gap + c * sqrt((t + 39) * var) の大きい順に並べ替えてから残した
 //   }
 //
 // scale は値の大きさをそろえる数で、差の分散がおよそ 1 の桁になるように選ぶ (v0 と Tune の値はこの単位で決める)。
