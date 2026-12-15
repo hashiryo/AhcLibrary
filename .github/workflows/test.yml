@@ -1,0 +1,24 @@
+name: test
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        cxx: [g++, clang++]
+    steps:
+      - uses: actions/checkout@v4
+      - run: CXX=${{ matrix.cxx }} ./test/run.sh
+      - run: CXX=${{ matrix.cxx }} SANITIZE=1 ./test/run.sh
+
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: ./test/run.sh
+      - run: SANITIZE=1 ./test/run.sh
