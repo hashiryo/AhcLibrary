@@ -7,6 +7,7 @@ AtCoder Heuristic Contest（AHC）用の C++ のライブラリです。中身�
 - `ahc/core.hpp`：時間か試行回数で打ち切る `Budget`、`Timer`、乱数の `Xorshift64`、計測の出力の `report`
 - `ahc/b128.hpp`：128 ビットのビット集合（`unsigned __int128`）の個数、一番下のビット、n 番目のビット、ランダムなビット
 - `ahc/aligned_choice.hpp`：少しずつ違う集合から同じ乱数で選ぶとき、選ぶ先がなるべく同じになる選び方（共通の乱数で候補を比べる先読み向け）
+- `ahc/weights.hpp`：学習した重みを文字列にして提出コードに埋め込み、構造体に戻す。文字列は `tools/pack_weights.py` で作る
 
 このリポジトリの最上位を include のパスに入れ、`#include "ahc/core.hpp"` と書いて使います。`LOCAL` を定義して組むと、環境変数 `AHC_STEPS=N` で時間の代わりに試行回数で打ち切り、`report` が標準エラーに `[DATA] 名前 = 値` を出します。提出するコードでは、どちらも効きません。
 
@@ -18,3 +19,5 @@ AtCoder Heuristic Contest（AHC）用の C++ のライブラリです。中身�
 ./test/run.sh               # CXX（既定は c++）で組んで動かす
 SANITIZE=1 ./test/run.sh    # AddressSanitizer と UndefinedBehaviorSanitizer を付ける
 ```
+
+`tools/` の Python の道具のテスト（`test/*_test.py`）も、python3 があれば一緒に動きます。
