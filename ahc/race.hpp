@@ -10,6 +10,9 @@
 // - 1 位との差がどの候補もはっきりしていれば、打ち切る (more が 0)。残りの時間は後のターンに回せる。
 // - そうでなければ、次の段に回す予算の倍率 (more) と、残す候補の数 (survive)。
 //
+// 逐次半減をせず、1 位との差が標準誤差の決まった倍数 (4 倍など) を超えた候補を外すだけの単純な比べ方も、PairedStats だけで書ける。
+// 1 位 j と候補 i の差の平均 gap = (sum[j] - sum[i]) / count、差の分散 var = variance(i, j, count) から z = gap / sqrt(var / count) を出す。
+//
 // 使い方 (候補 a[0, n) を、値の合計 score の大きい順に並べながら逐次半減する):
 //   ahc::race::PairedStats<28> stats;
 //   stats.reset();
