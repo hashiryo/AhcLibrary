@@ -82,6 +82,21 @@ static bool naiveCheck(Grid& grid, const char* tag) {
     return false;
    }
   }
+ // 左右の接触数 (横の辺だけを数える)
+ int hc[MAXC][MAXC] = {};
+ for(int i = 0; i < Grid::W; i++)
+  for(int j = 0; j + 1 < Grid::W; j++) {
+   int p = i * Grid::W + j;
+   int a = std::min(grid.g[p], grid.g[p + 1]), b = std::max(grid.g[p], grid.g[p + 1]);
+   if(a != b) hc[a][b]++;
+  }
+ for(int a = 0; a < MAXC; a++)
+  for(int b = a + 1; b < MAXC; b++) {
+   if(grid.hcontact[a][b] != hc[a][b]) {
+    std::fprintf(stderr, "%s: hcontact mismatch %d,%d %d vs %d\n", tag, a, b, grid.hcontact[a][b], hc[a][b]);
+    return false;
+   }
+  }
  int bad = 0;
  bool viol[MAXC][MAXC] = {};
  for(int a = 0; a < MAXC; a++)
@@ -199,15 +214,17 @@ int main() {
    int nb = rng.randu(MAXC);
    int old = grid.g[p];
    if(nb == old) continue;
-   int g0[Grid::SZ], ct0[MAXC][MAXC];
+   int g0[Grid::SZ], ct0[MAXC][MAXC], hct0[MAXC][MAXC];
    std::memcpy(g0, grid.g, sizeof(g0));
    std::memcpy(ct0, grid.contact, sizeof(ct0));
+   std::memcpy(hct0, grid.hcontact, sizeof(hct0));
    int bad0 = grid.bad, area0 = grid.area, occN0 = grid.occN;
    grid.paint(p, nb);
    CHECK(naiveCheck(grid, "paint"));
    grid.paint(p, old);
    CHECK(std::memcmp(g0, grid.g, sizeof(g0)) == 0);
    CHECK(std::memcmp(ct0, grid.contact, sizeof(ct0)) == 0);
+   CHECK(std::memcmp(hct0, grid.hcontact, sizeof(hct0)) == 0);
    CHECK(bad0 == grid.bad && area0 == grid.area && occN0 == grid.occN);
    CHECK(naiveCheck(grid, "undo"));
   }

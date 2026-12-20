@@ -30,6 +30,7 @@ struct ColorGrid {
  int g[SZ];
  unsigned char allowed[MAXC][MAXC];
  int contact[MAXC][MAXC];  // contact[a][b] は a < b のときだけ使う (a と b の隣接する辺の数)
+ int hcontact[MAXC][MAXC];  // hcontact[a][b] は a < b のときだけ使う (contact のうち左右に隣り合う辺の数)
  bool inside[SZ];
 
  int area = 0;  // 色 0 でない内側のマスの数
@@ -54,6 +55,7 @@ struct ColorGrid {
  void init() {
   std::memset(g, 0, sizeof(g));
   std::memset(contact, 0, sizeof(contact));
+  std::memset(hcontact, 0, sizeof(hcontact));
   std::memset(mark, 0, sizeof(mark));
   for(int i = 0; i < W; i++)
    for(int j = 0; j < W; j++) inside[i * W + j] = (i >= 1 && i <= N && j >= 1 && j <= N);
@@ -62,6 +64,7 @@ struct ColorGrid {
  void clear() {
   std::memset(g, 0, sizeof(g));
   std::memset(contact, 0, sizeof(contact));
+  std::memset(hcontact, 0, sizeof(hcontact));
   for(int c = 0; c < MAXC; c++) cells[c].clear();
   area = bad = 0;
   occN = 0;
@@ -78,6 +81,14 @@ struct ColorGrid {
  int ctVal(int a, int b) const {
   if(a > b) std::swap(a, b);
   return contact[a][b];
+ }
+ int& hct(int a, int b) {
+  if(a > b) std::swap(a, b);
+  return hcontact[a][b];
+ }
+ int hctVal(int a, int b) const {
+  if(a > b) std::swap(a, b);
+  return hcontact[a][b];
  }
  int pairBad(int a, int b) const {
   if(a == b) return 0;
@@ -96,10 +107,11 @@ struct ColorGrid {
    }
   }
  }
- void changeContact(int a, int b, int delta) {
+ void changeContact(int a, int b, int delta, bool horizontal) {
   if(a == b) return;
   int before = pairBad(a, b);
   ct(a, b) += delta;
+  if(horizontal) hct(a, b) += delta;
   int after = pairBad(a, b);
   bad += after - before;
   if(before != after) {
@@ -127,6 +139,7 @@ struct ColorGrid {
  // g から contact・bad・area・一覧を数え直す。
  void rebuild() {
   std::memset(contact, 0, sizeof(contact));
+  std::memset(hcontact, 0, sizeof(hcontact));
   for(int c = 0; c < MAXC; c++) cells[c].clear();
   area = 0;
   occN = 0;
@@ -140,16 +153,22 @@ struct ColorGrid {
      cells[g[p]].push_back(p);
      area++;
     }
-    if(j + 1 < W - 1) ct(g[p], g[p + 1])++;
+    if(j + 1 < W - 1) {
+     ct(g[p], g[p + 1])++;
+     hct(g[p], g[p + 1])++;
+    }
     if(i + 1 < W - 1) ct(g[p], g[p + W])++;
    }
   }
   // 内側の外周のマスと枠 (色 0) の接触。角は 2 つの枠に接するので 2 回数える。
+  // 上下の枠とは縦の辺で、左右の枠とは横の辺で接する。
   for(int j = 1; j < W - 1; j++) {
    ct(0, g[1 * W + j])++;
    ct(0, g[(W - 2) * W + j])++;
    ct(0, g[j * W + 1])++;
+   hct(0, g[j * W + 1])++;
    ct(0, g[j * W + W - 2])++;
+   hct(0, g[j * W + W - 2])++;
   }
   rebuildBad();
  }
@@ -170,10 +189,12 @@ struct ColorGrid {
  void paint(int p, int b) {
   int a = g[p];
   if(a == b) return;
-  for(int d : DIR) {
+  for(int di = 0; di < 4; di++) {
+   int d = DIR[di];
    int c = g[p + d];
-   if(c != a) changeContact(a, c, -1);
-   if(c != b) changeContact(b, c, +1);
+   bool horizontal = (d == 1 || d == -1);
+   if(c != a) changeContact(a, c, -1, horizontal);
+   if(c != b) changeContact(b, c, +1, horizontal);
   }
   g[p] = b;
   if(a != 0) {
