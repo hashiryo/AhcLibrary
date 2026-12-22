@@ -44,6 +44,12 @@ static void test_same() {
  });
  CHECK(choice != 1);
  CHECK(calls == 64 * 3);
+
+ // 外し始めるまでの回数を変える
+ calls = 0;
+ choice = ahc::paired_race(2, 1e9, [&](int a, uint64_t) { return calls++, (double)a; }, 3, 16);
+ CHECK(choice == 1);
+ CHECK(calls == 16 * 2);
 }
 
 // 時間が無くても 1 回は試し、時間が来たら終わる。同じ回の候補には同じ seed が渡る

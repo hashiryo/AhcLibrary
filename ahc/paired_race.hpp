@@ -7,6 +7,7 @@
 //
 // 関数は、seed から作った乱数で候補 a を 1 回試した値を返す (大きいほどよい)。
 // 差が標準誤差の z 倍以上になった候補と、いつも同じ値になる候補を外し、1 つに絞れたら時間を残して終わる。
+// 外し始めるのは least 回 (16 の倍数) 試してから。何度も決める問題で、ほとんどが簡単に決まるなら、小さくすると速い。
 
 #include <algorithm>
 #include <cmath>
@@ -19,7 +20,7 @@
 namespace ahc {
 
 template <class F>
-int paired_race(int n, double ms, F value, double z = 3) {
+int paired_race(int n, double ms, F value, double z = 3, int least = 64) {
  std::vector<int> alive(n);
  std::iota(alive.begin(), alive.end(), 0);
  std::vector<double> v(n), sum(n);
@@ -31,7 +32,7 @@ int paired_race(int n, double ms, F value, double z = 3) {
   for(int a : alive)
    for(int b : alive) square[a][b] += (v[a] - v[b]) * (v[a] - v[b]);
   int top = *std::ranges::max_element(alive, {}, [&](int a) { return sum[a]; });
-  if(count % 16 == 0 && count >= 64) std::erase_if(alive, [&](int a) {
+  if(count % 16 == 0 && count >= least) std::erase_if(alive, [&](int a) {
     double gap = (sum[top] - sum[a]) / count;
     return a != top && gap >= z * std::sqrt(std::max(0.0, square[top][a] / count - gap * gap) / count);
    });
