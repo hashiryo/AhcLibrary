@@ -1,6 +1,7 @@
 // ahc/beam.hpp のテスト。test/run.sh が -DLOCAL を付けて組む。
 #include "ahc/beam.hpp"
 
+#include <cmath>
 #include <cstdio>
 #include <map>
 #include <utility>
@@ -18,16 +19,21 @@ static int failures = 0;
  } while(0)
 
 struct State {
- std::vector<int> moves;  // ここまでの手。場所の使い回しで別の状態と混ざれば分かる
+ static inline int alive = 0;  // 今ある状態の数
+ std::vector<int> moves;       // ここまでの手
+ State() { alive++; }
+ State(const State& s) : moves(s.moves) { alive++; }
+ ~State() { alive--; }
 };
 
 // 候補を全部とっておいて並べ替える素直な版と、残る状態、順番、手の列が一致するか。手によって 1 段から 4 段先へ進む
-static void test_random(int keep, int width, bool rewrite) {
+static void test_random(int keep, double ratio, bool rewrite) {
+ const int width = (int)std::ceil(keep * ratio);
  constexpr int LAYERS = 300;
  ahc::Beam<State, int> beam(State{}, keep);
  std::map<int, std::vector<std::pair<double, std::vector<int>>>> naive;
  int id = 0, seen = 0;
- size_t most = 0;
+ int most = 0;
  do {
   seen++;
   for(int i = 0; i < beam.size() && beam.now < LAYERS; i++)
@@ -40,7 +46,7 @@ static void test_random(int keep, int width, bool rewrite) {
     CHECK(beam.bar(layer) < 1);
     beam.add(layer, value, i, id);
    }
-  most = std::max(most, beam.states.size());
+  most = std::max(most, State::alive);
   naive.erase(naive.begin(), naive.upper_bound(beam.now));
   if(naive.empty()) break;
   // 番号が 5 の倍数の手は捨て、rewrite なら値も付け直す
@@ -55,7 +61,7 @@ static void test_random(int keep, int width, bool rewrite) {
   std::erase_if(want, [](auto& w) { return w.first == -INFINITY; });
   std::ranges::sort(want, std::greater{});
   if((int)want.size() > width) want.resize(width);
-  bool more = beam.next([&](State& s, int move, double& value) { s.moves.push_back(move), fix(move, value); }, width);
+  bool more = beam.next([&](State& s, int move, double& value) { s.moves.push_back(move), fix(move, value); }, ratio);
   CHECK(more && beam.now == layer && beam.size() == (int)want.size());
   for(int i = 0; i < beam.size() && i < (int)want.size(); i++) {
    CHECK(beam[i].moves == want[i].second);
@@ -63,7 +69,7 @@ static void test_random(int keep, int width, bool rewrite) {
   }
  } while(!naive.empty());
  CHECK(seen > LAYERS / 5);
- CHECK((int)most <= 5 * keep + 1);  // 段が増えても、使う場所は増え続けない
+ CHECK(most <= 300 + 60 * keep);  // 使わなくなった状態は消える (段は 300 あり、残るのは生き残りの先祖だけ)
 }
 
 // 候補がなくなったら false を返し、最後の段の状態が残る
@@ -80,11 +86,35 @@ static void test_end() {
  CHECK((beam.path(0) == std::vector<int>{3, 3, 3, 3}));
 }
 
+// 残す数は、余裕があれば増え、間に合わなければ減って、決めた時刻のあとは 1 つずつ進む。候補が足りないあいだは増えない
+static void test_time() {
+ auto run = [](int keep, int layers, double ms, int children, double slow) {
+  double start = ahc::timer.ms();
+  ahc::Beam<int, int> beam(0, keep, layers, start + ms);
+  size_t most = 0;
+  bool ok = true;
+  while(ok && beam.now < layers) {
+   for(int i = 0; i < beam.size(); i++) {
+    for(double t = ahc::timer.ms(); ahc::timer.ms() < t + slow;);
+    for(int m = 0; m < children; m++) beam.add(beam.now + 1, ahc::rng.randf(), i, m);
+   }
+   ok = beam.next([](int&, int, double) {}) && beam.size() >= 1 && beam.size() <= (int)beam.keep;
+   most = std::max(most, beam.keep);
+  }
+  CHECK(ok);
+  return std::pair{most, ahc::timer.ms() - start};
+ };
+ CHECK(run(1, 100, 100, 3, 0).first >= 20);
+ CHECK(run(1000, 100, 50, 3, 0.05).second < 1000);  // 残す数を変えなければ 5000 ms かかる
+ CHECK(run(10, 1000, 1000, 1, 0).first == 10);
+}
+
 int main() {
  for(int keep : {1, 2, 7, 40})
-  for(int width : {1, 5, 1000})
-   for(bool rewrite : {false, true}) test_random(keep, width, rewrite);
+  for(double ratio : {0.01, 0.5, 1.})
+   for(bool rewrite : {false, true}) test_random(keep, ratio, rewrite);
  test_end();
+ test_time();
  if(failures) {
   std::fprintf(stderr, "beam_test: %d failure(s)\n", failures);
   return 1;
