@@ -74,6 +74,7 @@ struct Xorshift64 {
  }
  // [0, n)
  uint32_t randu(uint32_t n) { return (uint32_t)((next() >> 32) * (uint64_t)n >> 32); }
+ int operator()(int n) { return (int)randu((uint32_t)n); }
  // [lo, hi]
  int randint(int lo, int hi) { return lo + (int)randu((uint32_t)(hi - lo + 1)); }
  // [0, 1)
@@ -83,6 +84,10 @@ struct Xorshift64 {
   for(int i = (int)v.size() - 1; i > 0; --i) std::swap(v[i], v[randu(i + 1)]);
  }
 };
+
+// どの解でも 1 つずつ要るもの。timer はプログラムの開始からの時間、rng は共通の乱数。
+inline Timer timer;
+inline Xorshift64 rng;
 
 // ==================== 計測の出力 ====================
 // report("iters", n) は stderr に "[DATA] iters = n" を出す (LOCAL で組んだときだけ)。

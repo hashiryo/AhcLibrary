@@ -43,6 +43,12 @@ static void test_xorshift() {
  for(int i = 0; i < 100000; i++) cnt[r.randu(10)]++;
  for(int c : cnt) CHECK(9500 < c && c < 10500);  // 偏りの大まかな確かめ (期待値 10000)
 
+ for(int i = 0; i < 10000; i++) {
+  int x = ahc::rng(7);  // 共通の乱数。rng(n) は [0, n)
+  CHECK(0 <= x && x < 7);
+ }
+ CHECK(ahc::timer.ms() >= 0);
+
  std::vector<int> v(50);
  std::iota(v.begin(), v.end(), 0);
  r.shuffle(v);

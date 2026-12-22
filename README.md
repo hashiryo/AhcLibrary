@@ -4,7 +4,9 @@
 
 AtCoder Heuristic Contest（AHC）用の C++ のライブラリです。中身や名前は予告なく変わります。
 
-- `ahc/core.hpp`：時間か試行回数で打ち切る `Budget`、`Timer`、乱数の `Xorshift64`、計測の出力の `report`
+- `ahc/core.hpp`：時間か試行回数で打ち切る `Budget`、`Timer`、乱数の `Xorshift64`、計測の出力の `report`。開始からの時間の `timer` と、共通の乱数の `rng` も 1 つずつ用意してある
+- `ahc/anneal.hpp`：焼きなましの骨組み。制限時間の間に温度を等比で下げる `Anneal`（`step` で進め、`accept` で受理を決める）と、最良の解を控える `Best`
+- `ahc/groups.hpp`：要素をグループのどれか 1 つに入れておく `Groups`。別のグループへ移すのも、グループからランダムに 1 つ選ぶのも O(1)
 - `ahc/b128.hpp`：128 ビットのビット集合（`unsigned __int128`）の個数、一番下のビット、n 番目のビット、ランダムなビット
 - `ahc/aligned_choice.hpp`：少しずつ違う集合から同じ乱数で選ぶとき、選ぶ先がなるべく同じになる選び方（共通の乱数で候補を比べる先読み向け）
 - `ahc/weights.hpp`：学習した重みを文字列にして提出コードに埋め込み、構造体に戻す。文字列は `tools/pack_weights.py` で作る
