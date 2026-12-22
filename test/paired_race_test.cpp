@@ -52,6 +52,27 @@ static void test_same() {
  CHECK(calls == 16 * 2);
 }
 
+// 差がはっきりしなくても、進むほど残す候補を減らし、それでも一番よいものを選べるか
+static void test_shrink() {
+ setenv("AHC_STEPS", "60", 1);
+ int right = 0, calls = 0;
+ for(int t = 0; t < 100; t++) {
+  int best = ahc::rng(64);
+  int choice = ahc::paired_race(
+      64, 1,
+      [&](int a, uint64_t seed) {
+       calls++;
+       ahc::Xorshift64 r(seed * (2 * a + 1));
+       return r.randf() * 4 + (a == best);
+      },
+      1e9);
+  right += choice == best;
+ }
+ unsetenv("AHC_STEPS");
+ CHECK(right >= 90);
+ CHECK(calls < 100 * 64 * 60 / 3);
+}
+
 // 時間が無くても 1 回は試し、時間が来たら終わる。同じ回の候補には同じ seed が渡る
 static void test_budget() {
  std::set<uint64_t> seeds;
@@ -71,6 +92,7 @@ static void test_budget() {
 int main() {
  test_common_noise();
  test_same();
+ test_shrink();
  test_budget();
  if(failures) {
   std::fprintf(stderr, "paired_race_test: %d failure(s)\n", failures);
