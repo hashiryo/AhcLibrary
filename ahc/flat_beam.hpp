@@ -5,7 +5,7 @@
 // 候補は「親の番号と手」と整数の点だけを持ち、点ごとの個数を数えて上位を選んでから、選んだ分だけ状態を写して手を適用する。
 // たどってきた手は段ごとに (親の番号, 手) の 4 バイトで残すので、状態の確保や参照の数え上げがない。
 //
-//   ahc::FlatBeam<State> beam;                          // 同じ盤面を除く表は 2^20 個 (引数で bit 数を変える)
+//   ahc::FlatBeam<State> beam;                          // 同じ盤面を除く表は 2^20 個 (引数で個数を指定できる。2 のべき乗に切り上げる)
 //   std::vector<int> moves;
 //   bool solved = beam.run(root, root_point, {.max_width = 30000, .max_depth = 1000}, moves,
 //    [&](const State& s, auto&& push) {                  // s の子を挙げる
@@ -20,6 +20,7 @@
 // 着かずに終わったら、途中で点が一番小さかった状態までの手順を入れて false を返す。
 
 #include <algorithm>
+#include <bit>
 #include <climits>
 #include <cmath>
 #include <cstdint>
@@ -44,7 +45,7 @@ struct FlatBeam {
  std::vector<State> cur, next;
  int width = 0;  // 最後の段の幅
 
- explicit FlatBeam(int bits = 20) : seen(size_t(1) << bits), shift(64 - bits) {}
+ explicit FlatBeam(size_t table_size = 1 << 20) : seen(std::bit_ceil(std::max<size_t>(table_size, 2))), shift(std::countl_zero(seen.size()) + 1) {}
 
  template <class Expand, class Apply, class Done>
  bool run(const State& root, int root_point, const Plan& plan, std::vector<int>& moves, Expand&& expand, Apply&& apply, Done&& done) {

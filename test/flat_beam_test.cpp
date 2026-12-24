@@ -136,7 +136,7 @@ static void test_fixed_depth() {
   int depth = 0, cost = 0, residue = 0;
   uint64_t path = 1;
  };
- ahc::FlatBeam<State> beam(16);
+ ahc::FlatBeam<State> beam(1000);  // 表の大きさは 2 のべき乗でなくてよい
  for(int trial = 0; trial < 10; trial++) {
   constexpr int T = 4;
   std::array<std::array<int, 10>, T> price;
