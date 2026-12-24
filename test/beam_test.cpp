@@ -27,11 +27,12 @@ struct State {
 };
 
 // 候補を全部とっておいて並べ替える素直な版と、残る状態、順番、手の列が一致するか。手によって 1 段から 4 段先へ進む
-static void test_random(int keep, double ratio, bool rewrite) {
+static void test_random(int keep, double ratio, bool rewrite, bool keyed) {
  const int width = (int)std::ceil(keep * ratio);
  constexpr int LAYERS = 300;
  ahc::Beam<State, int> beam(State{}, keep);
  std::map<int, std::vector<std::pair<double, std::vector<int>>>> naive;
+ std::map<int, std::map<uint64_t, size_t>> where;  // 段ごとの、key と naive の中の位置
  int id = 0, seen = 0;
  int most = 0;
  do {
@@ -42,9 +43,16 @@ static void test_random(int keep, double ratio, bool rewrite) {
     double value = ahc::rng.randf();
     auto moves = beam[i].moves;
     moves.push_back(++id);
-    naive[layer].push_back({value, moves});
+    // key は 1〜7 を上位 3 ビットに置く。どの表の大きさでも別の場所になるので、素直な版と一致する
+    uint64_t key = keyed ? uint64_t(1 + ahc::rng(7)) << 61 : 0;
+    auto& list = naive[layer];
+    if(!key || !where[layer].contains(key)) {
+     if(key) where[layer][key] = list.size();
+     list.push_back({value, moves});
+    } else if(auto& same = list[where[layer][key]]; value > same.first)
+     same = {value, moves};
     CHECK(beam.bar(layer) < 1);
-    beam.add(layer, value, i, id);
+    beam.add(layer, value, i, id, key);
    }
   most = std::max(most, State::alive);
   naive.erase(naive.begin(), naive.upper_bound(beam.now));
@@ -107,12 +115,20 @@ static void test_time() {
  CHECK(run(1, 100, 100, 3, 0).first >= 20);
  CHECK(run(1000, 100, 50, 3, 0.05).second < 1000);  // 残す数を変えなければ 5000 ms かかる
  CHECK(run(10, 1000, 1000, 1, 0).first == 10);
+ // front を 0 にすると今の段に時間を使わないので、残す数は 1 になる
+ ahc::Beam<int, int> beam(0, 8, 10, ahc::timer.ms() + 1000);
+ beam.front = 0;
+ for(int m = 0; m < 20; m++) beam.add(1, m, 0, m);
+ CHECK(beam.next([](int&, int, double) {}) && beam.keep == 1 && beam.size() == 1);
 }
 
 int main() {
  for(int keep : {1, 2, 7, 40})
   for(double ratio : {0.01, 0.5, 1.})
-   for(bool rewrite : {false, true}) test_random(keep, ratio, rewrite);
+   for(bool rewrite : {false, true}) test_random(keep, ratio, rewrite, false);
+ // key を渡すと、段ごとに同じ key の良いほうだけが残る。値を付け直すと候補が尽きやすいので、付け直さない
+ for(int keep : {1, 2, 7, 40})
+  for(double ratio : {0.01, 0.5, 1.}) test_random(keep, ratio, false, true);
  test_end();
  test_time();
  if(failures) {

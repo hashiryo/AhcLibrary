@@ -14,8 +14,13 @@
 // next に渡す関数の中で、詳しく調べ直して value を書き換えてもよい。-INFINITY にすると捨てる (同じ状態の除去など)。
 // 調べ直したあとの良い順に半分だけ残したいときは、next(関数, 0.5) とする。
 // 段の数と時間を省くと、残す数は keep のまま変わらない。
+//
+// add に key (同じ状態なら同じ値) を渡すと、その段では同じ key の候補のうち良いほうだけが残る。
+// key は上位ビットで表を引くので、全体がよく混ざった 0 でない値にする。表は小さいので、まれに重複が残る。
+// front は、残り時間の平均の何倍を今の段に使うか。終盤の段ほど 1 状態が重くて時間切れになるときは、1 に下げると最後まで幅が保てる。
 
 #include <algorithm>
+#include <bit>
 #include <climits>
 #include <cmath>
 #include <functional>
@@ -37,16 +42,18 @@ struct Beam {
   double value;
   std::shared_ptr<Node> node;  // 手を適用する前の状態。next の中で、適用した状態に替わる
   Move move;
+  uint64_t key;
  };
  struct Layer {
   std::vector<Candidate> found;
   double bar = -INFINITY;
+  std::vector<int> slot;  // key の上位ビットから、found の位置 + 1 (0 は空き)
  };
  std::vector<Layer> layers{1};
  std::vector<std::shared_ptr<Node>> nodes;  // 今の段の状態 (良い順)
  int now = 0, end;
  size_t keep;
- double limit, last = timer.ms(), work = 0, spent = 0;
+ double limit, front = 2, last = timer.ms(), work = 0, spent = 0;
 
  Beam(const State& root, int keep_, int end_ = 0, double limit_ms = INFINITY) : nodes{std::make_shared<Node>(root)}, end(end_), keep(keep_), limit(limit_ms) {}
  // 調べる状態の数。時間を過ぎたら 1 になるので、重い段も途中で終わる
@@ -55,18 +62,32 @@ struct Beam {
 
  // これより良くない候補は、その段に残らない。候補を作る途中で打ち切るのに使ってよい
  double bar(int layer) const { return layer < (int)layers.size() ? layers[layer].bar : -INFINITY; }
- void add(int layer, double value, int i, const Move& move) {
+ void add(int layer, double value, int i, const Move& move, uint64_t key = 0) {
   if(value <= bar(layer)) return;
   if(layer >= (int)layers.size()) layers.resize(layer + 1);
-  auto& found = layers[layer].found;
-  found.push_back({value, nodes[i], move});
-  if(found.size() >= 2 * keep) cut(layers[layer]);
+  auto& l = layers[layer];
+  if(key) {
+   if(l.slot.empty()) l.slot.resize(std::bit_ceil(8 * keep));
+   int& at = slot_of(l, key);
+   if(at && l.found[at - 1].key == key) {
+    if(value > l.found[at - 1].value) l.found[at - 1] = {value, nodes[i], move, key};
+    return;
+   }
+   at = l.found.size() + 1;
+  }
+  l.found.push_back({value, nodes[i], move, key});
+  if(l.found.size() >= 2 * keep) cut(l);
  }
+ static int& slot_of(Layer& l, uint64_t key) { return l.slot[key >> (std::countl_zero(l.slot.size()) + 1)]; }
  void cut(Layer& l) {
   if(l.found.size() <= keep) return;
   std::ranges::nth_element(l.found, l.found.begin() + (keep - 1), std::greater{}, &Candidate::value);
   l.found.resize(keep);
   l.bar = l.found.back().value;
+  if(!l.slot.empty()) {  // 位置が変わったので、表を作り直す
+   std::ranges::fill(l.slot, 0);
+   for(int i = 0; auto& c : l.found) slot_of(l, c.key) = ++i;
+  }
  }
  // もう候補がなければ、今の段を残したまま false を返す
  template <class F>
@@ -76,16 +97,16 @@ struct Beam {
   int from = now;
   now = int(l - layers.begin());
   if(limit < INFINITY) {
-   // 最近の速さ (残した数 × 進んだ段 ÷ 時間) から、残す数を決める。序盤の段ほど重くて大事なことが多いので、残り時間の平均の 2 倍を今の段に使う。
+   // 最近の速さ (残した数 × 進んだ段 ÷ 時間) から、残す数を決める。序盤の段ほど重くて大事なことが多いので、残り時間の平均の front 倍 (既定は 2) を今の段に使う。
    // 候補が足りなかった段では、残す数を増やさない
    double t = timer.ms();
    work = .97 * work + double(keep) * (now - from);
    spent = .97 * spent + t - last;
    last = t;
-   keep = (size_t)std::clamp(work / spent * 2 * (limit - t) / std::max(end - now, 1), 1., l->found.size() < keep ? keep : 2. * keep);
+   keep = (size_t)std::clamp(work / spent * front * (limit - t) / std::max(end - now, 1), 1., l->found.size() < keep ? keep : 2. * keep);
   }
   cut(*l);
-  for(auto& [value, node, move] : l->found) {
+  for(auto& [value, node, move, key] : l->found) {
    node = std::make_shared<Node>(node->state, move, node);
    apply(node->state, move, value);
   }
