@@ -28,7 +28,8 @@ struct State {
 
 // 候補を全部とっておいて並べ替える素直な版と、残る状態、順番、手の列が一致するか。手によって 1 段から 4 段先へ進む
 static void test_random(int keep, double ratio, bool rewrite, bool keyed) {
- const int width = (int)std::ceil(keep * ratio);
+ // 番号が 7 の倍数の段だけ、3 倍残す
+ auto room = [&](int layer) { return layer % 7 ? keep : 3 * keep; };
  constexpr int LAYERS = 300;
  ahc::Beam<State, int> beam(State{}, keep);
  std::map<int, std::vector<std::pair<double, std::vector<int>>>> naive;
@@ -37,6 +38,8 @@ static void test_random(int keep, double ratio, bool rewrite, bool keyed) {
  int most = 0;
  do {
   seen++;
+  for(int k = 1; k <= 4; k++)
+   if((beam.now + k) % 7 == 0) beam.widen(beam.now + k, 3);
   for(int i = 0; i < beam.size() && beam.now < LAYERS; i++)
    for(int k = ahc::rng(6); k >= 0; k--) {
     int layer = beam.now + 1 + ahc::rng(4);
@@ -64,11 +67,11 @@ static void test_random(int keep, double ratio, bool rewrite, bool keyed) {
   int layer = naive.begin()->first;
   auto want = naive.begin()->second;
   std::ranges::sort(want, std::greater{});
-  if((int)want.size() > keep) want.resize(keep);
+  if((int)want.size() > room(layer)) want.resize(room(layer));
   for(auto& [value, moves] : want) fix(moves.back(), value);
   std::erase_if(want, [](auto& w) { return w.first == -INFINITY; });
   std::ranges::sort(want, std::greater{});
-  if((int)want.size() > width) want.resize(width);
+  if(int width = (int)std::ceil(room(layer) * ratio); (int)want.size() > width) want.resize(width);
   bool more = beam.next([&](State& s, int move, double& value) { s.moves.push_back(move), fix(move, value); }, ratio);
   CHECK(more && beam.now == layer && beam.size() == (int)want.size());
   for(int i = 0; i < beam.size() && i < (int)want.size(); i++) {
@@ -76,8 +79,8 @@ static void test_random(int keep, double ratio, bool rewrite, bool keyed) {
    CHECK(beam.path(i) == want[i].second);
   }
  } while(!naive.empty());
- CHECK(seen > LAYERS / 5);
- CHECK(most <= 300 + 60 * keep);  // 使わなくなった状態は消える (段は 300 あり、残るのは生き残りの先祖だけ)
+ CHECK(seen > (rewrite && keep == 1 ? 5 : LAYERS / 5));  // 1 つずつ残して捨てもすると、早く尽きることがある
+ CHECK(most <= 300 + 180 * keep);  // 使わなくなった状態は消える (段は 300 あり、残るのは生き残りの先祖だけ)
 }
 
 // 候補がなくなったら false を返し、最後の段の状態が残る

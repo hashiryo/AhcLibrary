@@ -14,6 +14,7 @@
 // next に渡す関数の中で、詳しく調べ直して value を書き換えてもよい。-INFINITY にすると捨てる (同じ状態の除去など)。
 // 調べ直したあとの良い順に半分だけ残したいときは、next(関数, 0.5) とする。
 // 段の数と時間を省くと、残す数は keep のまま変わらない。
+// widen(段, 倍率) で、その段だけ多めに (少なめに) 残せる。1 手番を小さな段に分けたときに、手番の変わり目の段だけ 2〜4 倍にすると、計算をほとんど増やさずに強くなることがある。
 //
 // add に key (同じ状態なら同じ値) を渡すと、その段では同じ key の候補のうち良いほうだけが残る。
 // key は上位ビットで表を引くので、全体がよく混ざった 0 でない値にする。表は小さいので、まれに重複が残る。
@@ -48,6 +49,7 @@ struct Beam {
   std::vector<Candidate> found;
   double bar = -INFINITY;
   std::vector<int> slot;  // key の上位ビットから、found の位置 + 1 (0 は空き)
+  double wide = 1;        // 残す数を、keep の何倍にするか
  };
  std::vector<Layer> layers{1};
  std::vector<std::shared_ptr<Node>> nodes;  // 今の段の状態 (良い順)
@@ -62,12 +64,13 @@ struct Beam {
 
  // これより良くない候補は、その段に残らない。候補を作る途中で打ち切るのに使ってよい
  double bar(int layer) const { return layer < (int)layers.size() ? layers[layer].bar : -INFINITY; }
+ // 段 layer で残す数を、ほかの段の times 倍にする。その段に候補を入れる前に呼ぶ
+ void widen(int layer, double times) { at(layer).wide = times; }
  void add(int layer, double value, int i, const Move& move, uint64_t key = 0) {
   if(value <= bar(layer)) return;
-  if(layer >= (int)layers.size()) layers.resize(layer + 1);
-  auto& l = layers[layer];
+  auto& l = at(layer);
   if(key) {
-   if(l.slot.empty()) l.slot.resize(std::bit_ceil(8 * keep));
+   if(l.slot.empty()) l.slot.resize(std::bit_ceil(8 * room(l)));
    int& at = slot_of(l, key);
    if(at && l.found[at - 1].key == key) {
     if(value > l.found[at - 1].value) l.found[at - 1] = {value, nodes[i], move, key};
@@ -76,13 +79,19 @@ struct Beam {
    at = l.found.size() + 1;
   }
   l.found.push_back({value, nodes[i], move, key});
-  if(l.found.size() >= 2 * keep) cut(l);
+  if(l.found.size() >= 2 * room(l)) cut(l);
  }
+ Layer& at(int layer) {
+  if(layer >= (int)layers.size()) layers.resize(layer + 1);
+  return layers[layer];
+ }
+ size_t room(const Layer& l) const { return std::max(1., keep * l.wide); }
  static int& slot_of(Layer& l, uint64_t key) { return l.slot[key >> (std::countl_zero(l.slot.size()) + 1)]; }
  void cut(Layer& l) {
-  if(l.found.size() <= keep) return;
-  std::ranges::nth_element(l.found, l.found.begin() + (keep - 1), std::greater{}, &Candidate::value);
-  l.found.resize(keep);
+  size_t n = room(l);
+  if(l.found.size() <= n) return;
+  std::ranges::nth_element(l.found, l.found.begin() + (n - 1), std::greater{}, &Candidate::value);
+  l.found.resize(n);
   l.bar = l.found.back().value;
   if(!l.slot.empty()) {  // 位置が変わったので、表を作り直す
    std::ranges::fill(l.slot, 0);
@@ -113,7 +122,7 @@ struct Beam {
   std::ranges::sort(l->found, std::greater{}, &Candidate::value);
   nodes.clear();
   for(auto& c : l->found)
-   if(c.value > -INFINITY && nodes.size() < keep * ratio) nodes.push_back(c.node);
+   if(c.value > -INFINITY && nodes.size() < room(*l) * ratio) nodes.push_back(c.node);
   *l = {};
   return true;
  }
