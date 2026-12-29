@@ -1,6 +1,6 @@
 #pragma once
 
-// ビームサーチの骨組み。状態を丸ごと写して進め、たどってきた手を覚えておく。
+// ビームサーチの骨組み。状態を丸ごと写して進め、たどってきた手を覚えておく。履歴に残すのは手だけで、使い終えた状態は消える。
 //
 //   Beam<State, Move> beam(root, 50, 300, 1800);          // 段ごとに候補を良い順に残す。300 段目まで進めて 1800 ms で終わるように、残す数を決めていく (初めは 50)
 //   do {
@@ -34,10 +34,13 @@ namespace ahc {
 
 template <class State, class Move>
 struct Beam {
+ struct Step {  // たどってきた手。状態は持たないので、段が多くてもメモリは増えにくい
+  Move move;
+  std::shared_ptr<Step> parent;
+ };
  struct Node {
   State state;
-  Move move;  // 親からこの状態へ来た手
-  std::shared_ptr<Node> parent;
+  std::shared_ptr<Step> step;  // この状態へ来た手 (根は空)
  };
  struct Candidate {
   double value;
@@ -116,7 +119,7 @@ struct Beam {
   }
   cut(*l);
   for(auto& [value, node, move, key] : l->found) {
-   node = std::make_shared<Node>(node->state, move, node);
+   node = std::make_shared<Node>(node->state, std::make_shared<Step>(move, node->step));
    apply(node->state, move, value);
   }
   std::ranges::sort(l->found, std::greater{}, &Candidate::value);
@@ -128,7 +131,7 @@ struct Beam {
  }
  std::vector<Move> path(int i) const {
   std::vector<Move> moves;
-  for(auto p = nodes[i].get(); p->parent; p = p->parent.get()) moves.push_back(p->move);
+  for(auto p = nodes[i]->step.get(); p; p = p->parent.get()) moves.push_back(p->move);
   std::ranges::reverse(moves);
   return moves;
  }

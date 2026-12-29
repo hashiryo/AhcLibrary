@@ -80,7 +80,7 @@ static void test_random(int keep, double ratio, bool rewrite, bool keyed) {
   }
  } while(!naive.empty());
  CHECK(seen > (rewrite && keep == 1 ? 5 : LAYERS / 5));  // 1 つずつ残して捨てもすると、早く尽きることがある
- CHECK(most <= 300 + 180 * keep);  // 使わなくなった状態は消える (段は 300 あり、残るのは生き残りの先祖だけ)
+ CHECK(most <= 20 + 12 * keep);  // 使い終えた状態は消える (段が 300 あっても、生きている状態の数は残す数に比例する)
 }
 
 // 候補がなくなったら false を返し、最後の段の状態が残る
