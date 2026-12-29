@@ -34,13 +34,13 @@ namespace ahc {
 
 template <class State, class Move>
 struct Beam {
- struct Step {  // たどってきた手。状態は持たないので、段が多くてもメモリは増えにくい
+ struct Step {  // たどってきた手。状態は持たないので、段が多くてもメモリは小さい
+  int parent;    // 親の steps の位置 (根の子は -1)
   Move move;
-  std::shared_ptr<Step> parent;
  };
  struct Node {
   State state;
-  std::shared_ptr<Step> step;  // この状態へ来た手 (根は空)
+  int step = -1;  // この状態へ来た手の steps の位置
  };
  struct Candidate {
   double value;
@@ -56,6 +56,7 @@ struct Beam {
  };
  std::vector<Layer> layers{1};
  std::vector<std::shared_ptr<Node>> nodes;  // 今の段の状態 (良い順)
+ std::vector<Step> steps;                   // 手を適用した状態ごとに 1 つ積む
  int now = 0, end;
  size_t keep;
  double limit, front = 2, last = timer.ms(), work = 0, spent = 0;
@@ -119,7 +120,8 @@ struct Beam {
   }
   cut(*l);
   for(auto& [value, node, move, key] : l->found) {
-   node = std::make_shared<Node>(node->state, std::make_shared<Step>(move, node->step));
+   steps.push_back({node->step, move});
+   node = std::make_shared<Node>(node->state, int(steps.size()) - 1);
    apply(node->state, move, value);
   }
   std::ranges::sort(l->found, std::greater{}, &Candidate::value);
@@ -131,7 +133,7 @@ struct Beam {
  }
  std::vector<Move> path(int i) const {
   std::vector<Move> moves;
-  for(auto p = nodes[i]->step.get(); p; p = p->parent.get()) moves.push_back(p->move);
+  for(int s = nodes[i]->step; s >= 0; s = steps[s].parent) moves.push_back(steps[s].move);
   std::ranges::reverse(moves);
   return moves;
  }
