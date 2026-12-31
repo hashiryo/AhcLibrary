@@ -109,7 +109,29 @@ static void testAssignment() {
  }
 }
 
+// 少しずつ書き換える正方行列を、price を引き継いで解いても、初めから解いた値と同じになる
+static void testWarm() {
+ ahc::Xorshift64 rng(4);
+ for(int it = 0; it < 300; it++) {
+  int n = rng.randint(1, 30), top = it % 2 ? 5 : 1000;
+  std::vector<long long> cost(n * n), price;
+  for(auto& c : cost) c = rng.randint(0, top);
+  for(int step = 0; step < 30; step++) {
+   for(int k = 0; k <= n / 4; k++) cost[rng(n * n)] = rng.randint(0, top);
+   auto a = ahc::assignment(n, n, cost, &price), b = ahc::assignment(n, n, cost);
+   long long x = 0, y = 0;
+   std::vector<int> used(n);
+   for(int i = 0; i < n; i++) {
+    CHECK(a[i] >= 0 && a[i] < n && !used[a[i]]++);
+    x += cost[i * n + a[i]], y += cost[i * n + b[i]];
+   }
+   CHECK(x == y);
+  }
+ }
+}
+
 int main() {
+ testWarm();
  testGeneral();
  testLarge();
  testAssignment();

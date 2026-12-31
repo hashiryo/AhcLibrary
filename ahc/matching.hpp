@@ -3,6 +3,7 @@
 // マッチング: 割り当て (ハンガリアン法)、一般グラフの最大マッチング、一般グラフの最大重みマッチング (花の収縮)。
 //
 //   std::vector<int> col = ahc::assignment(n, m, cost);          // n 行を別々の列へ (n <= m)。cost[i*m+j] の合計が最小
+//   std::vector<T> price; ... ahc::assignment(n, n, cost, &price);  // 似た正方行列を続けて解くときは、price を引き継ぐと速い
 //   std::vector<int> mate = ahc::maxMatching(n, edges);          // 辺 (u, v) の中から組の数が最大。相手がいなければ -1
 //   std::vector<int> mate = ahc::maxWeightMatching(n, edges);    // 辺 {u, v, w} (w > 0) の中から重みの合計が最大
 //
@@ -19,52 +20,64 @@
 namespace ahc {
 
 template <class T>
-std::vector<int> assignment(int n, int m, const std::vector<T>& cost) {
- const T inf = std::numeric_limits<T>::max();
- std::vector<T> u(n + 1), v(m + 1), low(m + 1);
- std::vector<int> row(m + 1), way(m + 1);  // row[j]: 列 j に割り当てた行 (1 始まり)
- std::vector<char> used(m + 1), done(n + 1);
- for(int i = 1; i <= n; i++) {  // 行の最小値を引き、その値の列が空いていれば先に割り当てる (多くの行はこれで決まる)
-  const T* c = cost.data() + (std::size_t)(i - 1) * m;
-  u[i] = *std::min_element(c, c + m);
-  for(int j = 1; j <= m; j++)
-   if(!row[j] && c[j - 1] == u[i]) {
-    row[j] = i, done[i] = 1;
+std::vector<int> assignment(int n, int m, const std::vector<T>& cost, std::vector<T>* price = nullptr) {
+ // 余りの費用 cost - u - v は 0 以上で、割り当てた所は 0。列の v は 0 以下で、空いた列は 0 のまま (長方形でも最適になる)。
+ // 正方形なら全部の列が埋まるので、v はどんな値から始めてもよい
+ std::vector<T> u(n), v(m, 0), dist(m);
+ if(price && n == m && (int)price->size() == m) v = *price;
+ std::vector<int> col(n, -1), row(m, -1), from(m), rest(m), done;
+ for(int i = 0; i < n; i++) {  // 行の最小値を引き、その値の列が空いていれば先に割り当てる (多くの行はこれで決まる)
+  const T* c = cost.data() + (std::size_t)i * m;
+  u[i] = c[0] - v[0];
+  for(int j = 1; j < m; j++) u[i] = std::min(u[i], c[j] - v[j]);
+  for(int j = 0; j < m; j++)
+   if(row[j] < 0 && c[j] - v[j] == u[i]) {
+    row[j] = i, col[i] = j;
     break;
    }
  }
- for(int i = 1; i <= n; i++) {
-  if(done[i]) continue;
-  row[0] = i;
-  int j0 = 0;
-  std::fill(low.begin(), low.end(), inf);
-  std::fill(used.begin(), used.end(), 0);
-  do {
-   used[j0] = 1;
-   int i0 = row[j0], j1 = 0;
-   T delta = inf;
-   for(int j = 1; j <= m; j++) {
-    if(used[j]) continue;
-    T cur = cost[(std::size_t)(i0 - 1) * m + j - 1] - u[i0] - v[j];
-    if(cur < low[j]) low[j] = cur, way[j] = j0;
-    if(low[j] < delta) delta = low[j], j1 = j;
+ for(int s = 0; s < n; s++) {  // 残りの行は、余りの費用のダイクストラで空いた列までの最短路を伸ばす
+  if(col[s] >= 0) continue;
+  const T* first = cost.data() + (std::size_t)s * m;
+  for(int j = 0; j < m; j++) dist[j] = first[j] - u[s] - v[j], from[j] = s, rest[j] = j;
+  done.clear();
+  int size = m, found = -1;
+  T low = 0;
+  while(found < 0) {
+   int at = 0;
+   low = dist[rest[0]];
+   for(int k = 1; k < size; k++) {
+    int j = rest[k];
+    if(dist[j] < low || (dist[j] == low && row[j] < 0)) low = dist[j], at = k;  // 同点なら空いた列を選んで早く終える
    }
-   for(int j = 0; j <= m; j++) {
-    if(used[j])
-     u[row[j]] += delta, v[j] -= delta;
-    else
-     low[j] -= delta;
+   int j = rest[at];
+   if(row[j] < 0) {
+    found = j;
+    break;
    }
-   j0 = j1;
-  } while(row[j0]);
-  while(j0) {
-   int j1 = way[j0];
-   row[j0] = row[j1], j0 = j1;
+   rest[at] = rest[--size], done.push_back(j);
+   int i = row[j];
+   const T* c = cost.data() + (std::size_t)i * m;
+   T base = low - u[i];
+   for(int k = 0; k < size; k++) {
+    int to = rest[k];
+    T d = base + c[to] - v[to];
+    if(d < dist[to]) dist[to] = d, from[to] = i;
+   }
+  }
+  u[s] += low;
+  for(int j : done) {
+   T diff = low - dist[j];
+   v[j] -= diff, u[row[j]] += diff;
+  }
+  for(int j = found;;) {  // 路に沿って割り当てを入れ替える
+   int i = from[j];
+   row[j] = i;
+   std::swap(col[i], j);
+   if(i == s) break;
   }
  }
- std::vector<int> col(n);
- for(int j = 1; j <= m; j++)
-  if(row[j]) col[row[j] - 1] = j - 1;
+ if(price) *price = v;
  return col;
 }
 
