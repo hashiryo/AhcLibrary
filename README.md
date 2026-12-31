@@ -10,6 +10,7 @@ AtCoder Heuristic Contest（AHC）用の C++ のライブラリです。中身�
 - `ahc/flat_beam.hpp`：状態を配列に詰めて持つビームサーチの `FlatBeam`。状態が小さく 1 手が軽い問題向け。点は整数、手は 0〜255 の番号で、たどった手を（親の番号, 手）の 4 バイトで残すので、`Beam` より速い。手によって進む段が違うなら `Beam` を使う
 - `ahc/groups.hpp`：要素をグループのどれか 1 つに入れておく `Groups`。別のグループへ移すのも、グループからランダムに 1 つ選ぶのも O(1)
 - `ahc/matching.hpp`：`n` 行を別々の列へ割り当てる `assignment`（ハンガリアン法）と、一般グラフの最大マッチング `maxMatching`、最大重みマッチング `maxWeightMatching`（花の収縮）
+- `ahc/delaunay.hpp`：平面の点の Delaunay 三角形分割をする `delaunay`。点を 1 つずつ足す方法で O(n^2)、外接円の内外の判定は整数で正確に行う
 - `ahc/dsu.hpp`：素集合（Union-Find）の `Dsu`。2 つの組をつなぐ `join` は、別々の組だったときだけ `true` を返す。写しを取って仮につないで試せる
 - `ahc/vsum.hpp`：式の値の総和を、`-ffast-math` を付けなくてもベクトル化される順番で足す関数 `vsum`
 - `ahc/b128.hpp`：128 ビットのビット集合（`unsigned __int128`）の個数、一番下のビット、n 番目のビット、ランダムなビット
