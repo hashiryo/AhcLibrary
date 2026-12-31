@@ -85,10 +85,11 @@ static void testLarge() {
 
 static void testAssignment() {
  ahc::Xorshift64 rng(3);
- for(int it = 0; it < 5000; it++) {
+ for(int it = 0; it < 6000; it++) {
   int m = rng.randint(1, 9), n = rng.randint(1, m);
   std::vector<long long> cost(n * m);
-  for(auto& c : cost) c = rng.randint(-50, it % 2 ? 50 : 1000000);
+  int low = it % 3 == 2 ? 0 : -50, high = it % 3 == 0 ? 50 : it % 3 == 1 ? 1000000 : 2;  // 値の種類が少ないと同点だらけになる
+  for(auto& c : cost) c = rng.randint(low, high);
   std::vector<int> order(m);
   for(int j = 0; j < m; j++) order[j] = j;
   long long want = 1LL << 60;

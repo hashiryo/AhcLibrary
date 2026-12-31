@@ -23,8 +23,18 @@ std::vector<int> assignment(int n, int m, const std::vector<T>& cost) {
  const T inf = std::numeric_limits<T>::max();
  std::vector<T> u(n + 1), v(m + 1), low(m + 1);
  std::vector<int> row(m + 1), way(m + 1);  // row[j]: 列 j に割り当てた行 (1 始まり)
- std::vector<char> used(m + 1);
+ std::vector<char> used(m + 1), done(n + 1);
+ for(int i = 1; i <= n; i++) {  // 行の最小値を引き、その値の列が空いていれば先に割り当てる (多くの行はこれで決まる)
+  const T* c = cost.data() + (std::size_t)(i - 1) * m;
+  u[i] = *std::min_element(c, c + m);
+  for(int j = 1; j <= m; j++)
+   if(!row[j] && c[j - 1] == u[i]) {
+    row[j] = i, done[i] = 1;
+    break;
+   }
+ }
  for(int i = 1; i <= n; i++) {
+  if(done[i]) continue;
   row[0] = i;
   int j0 = 0;
   std::fill(low.begin(), low.end(), inf);
